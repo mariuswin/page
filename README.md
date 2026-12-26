@@ -6,4 +6,64 @@ files in `~/marks`. Part of a Guile desktop where everything is a file
 ([machine](https://github.com/mariuswin/machine)); windows are arranged by
 the window manager, not by page.
 
-**Status: starting.** The design is in [SPEC.md](SPEC.md).
+**Status: first cut.** Browsing, the picker, history, bookmarks, per-site
+settings, downloads and login filling work and are tested; see
+[SPEC.md](SPEC.md) for the design and [DEVIATIONS.md](DEVIATIONS.md) for
+where page differs and what is still open.
+
+## Use
+
+```sh
+page                      # a window with the picker
+page gnu.org              # a URL, a bare host, a file or a search
+page --profile work URL   # another set of cookies and storage
+```
+
+`page URL` while page runs opens a new window in the running process.
+There is no browser chrome: Ctrl+L opens a picker over bookmarks and
+history; text that matches none is a URL or a web search. Ctrl+Shift+P
+lists every command. The default keys are in DEVIATIONS.md.
+
+| What | Where |
+|---|---|
+| History, one line per page load | `~/history.scm` |
+| Bookmarks, one file each; folders are yours | `~/marks/*.scm` |
+| Login records and their age-encrypted secrets | `~/pass/*.scm`, `~/pass/*.age` |
+| Downloads | `~/downloads` |
+| Cookies, cache, site storage | `~/.local/share/page/<profile>`, `~/.cache/page/<profile>` |
+| Configuration | `~/.config/page/init.scm` |
+
+```scheme
+;; ~/.config/page/init.scm
+(bind! page-map "Ctrl+KeyD" 'mark-page)
+(bind! page-map "Ctrl+KeyL" 'go-to)
+(site "news.example" #:javascript #f)
+(site "*.bank.example" #:history #f)     ; never record these
+(set-option! 'search-url "https://duckduckgo.com/?q=%s")
+(define-command (gnu) "Open gnu.org." (open-page (current-page) "https://gnu.org"))
+```
+
+Records are data: page reads them with `read` and never evaluates them.
+Titles from web pages are stripped of control characters. A login is
+filled only into an HTTPS page whose host equals the record's host, after
+you pick and confirm it; the secret goes from `passage` through a pipe into
+the page.
+
+## Develop
+
+Guile 3, G-Golf, GTK 4 and WebKitGTK 6.0, Linux and Wayland only. On NixOS:
+
+```sh
+nix develop -c bin/page          # run from the checkout
+nix develop -c make check        # unit tests and the window test
+nix develop -c make check-unit   # unit tests only (no window)
+```
+
+The window test (`tests/window.sh`) starts page under a headless Weston
+with an empty HOME, loads local pages and drives the commands through
+`tests/drive-init.scm`. On Guix, `guix build -f guix.scm` builds the
+package; the machine repository's VM test checks it there.
+
+## License
+
+GPL-3.0-or-later.
