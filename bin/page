@@ -1,0 +1,8 @@
+#!/usr/bin/env -S guile -e main -s
+!#
+;;; page: a small web browser. See README.md.
+
+(add-to-load-path (dirname (dirname (canonicalize-path (current-filename)))))
+(use-modules ((page browser) #:select ((main . page-main))))
+
+(define (main args) (page-main args))
