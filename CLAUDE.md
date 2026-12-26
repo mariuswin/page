@@ -13,7 +13,7 @@
   not installed here; the Guix package is tested in the machine repo's VM
   test (tests/vm/).
 - Don't invent requirements. Plain text files. Commit logically on main
-  (never commit secrets; it will become a public GitHub repo). There is no
-  remote yet: the user creates the GitHub repository; push once `origin`
-  exists. Tests must pass before a commit.
+  (never commit secrets; it is a public GitHub repo, mariuswin/page, as
+  `origin`). Push after committing. Tests must pass before a commit
+  (`nix develop -c make check`).
 - Long commands (builds, VM runs) go to the background with a log file.
