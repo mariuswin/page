@@ -12,6 +12,8 @@
   (`nix develop -c ...`) or `nix shell nixpkgs#<pkg> -c ...`. Guix itself is
   not installed here; the Guix package is tested in the machine repo's VM
   test (tests/vm/).
-- Don't invent requirements. Plain text files. Commit logically on main and
-  push (public repo: never commit secrets). Tests must pass before a commit.
+- Don't invent requirements. Plain text files. Commit logically on main
+  (never commit secrets; it will become a public GitHub repo). There is no
+  remote yet: the user creates the GitHub repository; push once `origin`
+  exists. Tests must pass before a commit.
 - Long commands (builds, VM runs) go to the background with a log file.
