@@ -72,9 +72,13 @@ Where page differs from the spec, and choices the spec leaves open.
     fills the form from an isolated script world (`page-fill`) of the main
     frame. Untested: age identities with a passphrase (passage then wants
     a terminal) and passkeys (the spec's open decision).
-11. **open-elsewhere** runs, by default,
-    `guix shell --container --network --no-cwd --expose=$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY ... icecat -- icecat URL`.
-    Not tested (no Guix here); set your own with
+11. **open-elsewhere: WebKit stays the main engine, Chromium is the
+    fallback** (decided 2026-12-27). The command runs, by default,
+    `guix shell --container --network --no-cwd --expose=$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY --preserve=... ungoogled-chromium-wayland font-dejavu -- chromium URL`:
+    a fresh profile each time, no access to your folders. Not tested yet
+    (no Guix here; Chromium's own sandbox inside the container, /dev/shm
+    and the GPU may need more options). It does not play DRM video:
+    Widevine is not in Guix. Set your own with
     `(set-option! 'open-elsewhere (lambda (url) (list ...)))` or a list to
     which the URL is appended.
 12. **Downloads** go to `~/downloads` (created when needed) under the name

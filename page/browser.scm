@@ -531,13 +531,16 @@ world; call K with what was filled (a string) or #f."
 ;;; ----- open elsewhere -----------------------------------------------------------
 
 (define (default-elsewhere-command url)
-  ;; IceCat in a Guix container that sees only the Wayland socket.
+  ;; The fallback browser: ungoogled-chromium in a Guix container that sees
+  ;; only the network and the Wayland socket, with a fresh profile each
+  ;; time (nothing it stores outlives the container).
   (let ((runtime (or (getenv "XDG_RUNTIME_DIR") ""))
         (display (or (getenv "WAYLAND_DISPLAY") "wayland-0")))
     (list "guix" "shell" "--container" "--network" "--no-cwd"
           (string-append "--expose=" runtime "/" display)
           "--preserve=^WAYLAND_DISPLAY$" "--preserve=^XDG_RUNTIME_DIR$"
-          "icecat" "--" "icecat" url)))
+          "ungoogled-chromium-wayland" "font-dejavu"
+          "--" "chromium" url)))
 
 (define (spawn-detached args)
   (let ((pid (spawn (car args) args)))
@@ -647,7 +650,7 @@ world; call K with what was filled (a string) or #f."
   (clear-all-site-data (here)))
 
 (command (open-elsewhere)
-  "Open this page in the second browser (IceCat in a Guix container)."
+  "Open this page in the fallback browser (Chromium in a Guix container)."
   (open-elsewhere (here)))
 
 (command (command-palette)
