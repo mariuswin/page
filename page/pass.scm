@@ -10,6 +10,7 @@
 
 (define-module (page pass)
   #:use-module (ice-9 ftw)
+  #:use-module (ice-9 format)
   #:use-module (ice-9 rdelim)
   #:use-module (srfi srfi-1)
   #:use-module (page records)

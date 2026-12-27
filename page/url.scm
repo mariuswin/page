@@ -52,7 +52,7 @@ SEARCH-URL, where %s stands for the encoded text. #f for blank text."
      ((string-any char-whitespace? t) (search t search-url))
      ((let ((colon (string-index t #\:)))
         (and colon (member (string-downcase (substring t 0 colon)) %schemes)
-             (string->uri t)))
+             (parse-url t)))
       t)
      ((regexp-exec host-like t)
       => (lambda (m)
@@ -71,15 +71,25 @@ SEARCH-URL, where %s stands for the encoded text. #f for blank text."
                        (substring search-url (+ at 2)))
         (string-append search-url q))))
 
+(define (parse-url url)
+  "URL as a URI record, or #f. Guile 3.0.9's string->uri refuses a host
+with a trailing dot (https://github.com./), so the dot that ends the
+authority is dropped first; url-host drops it anyway."
+  (and (string? url)
+       (string->uri
+        (regexp-substitute/global
+         #f "^([A-Za-z][A-Za-z0-9+.-]*://[^/?#]*)\\.([:/?#]|$)" url
+         'pre 1 2 'post))))
+
 (define (url-scheme url)
   "The scheme of URL as a lower-case string, or #f."
-  (let ((u (and (string? url) (string->uri url))))
+  (let ((u (parse-url url)))
     (and u (symbol->string (uri-scheme u)))))
 
 (define (url-host url)
   "The host of URL in lower case without a trailing dot, or #f. A user
 name in the URL (https://github.com@evil.example/) is not the host."
-  (let* ((u (and (string? url) (string->uri url)))
+  (let* ((u (parse-url url))
          (h (and u (uri-host u))))
     (and h (not (string-null? h))
          (string-trim-right (string-downcase h) #\.))))

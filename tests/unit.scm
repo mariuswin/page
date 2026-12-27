@@ -119,6 +119,9 @@
 
 (test-group "hosts"
   (test-equal "host" "github.com" (url-host "https://GitHub.com./login"))
+  (test-equal "trailing dot and port" "github.com" (url-host "https://github.com.:443/"))
+  (test-equal "trailing dot only" "github.com" (url-host "https://github.com."))
+  (test-equal "dot in the path stays" "a.example" (url-host "https://a.example/x./y"))
   (test-equal "user name is not the host" "evil.example"
     (url-host "https://github.com@evil.example/login"))
   (test-equal "scheme" "https" (url-scheme "https://a.example/"))
@@ -166,7 +169,10 @@
   ;; A stand-in for passage: prints the secret's name and PASSAGE_DIR.
   (define fake (string-append tmp "/fake-passage"))
   (call-with-output-file fake
-    (lambda (p) (display "#!/bin/sh\necho \"secret-for-$2 in $PASSAGE_DIR\"\necho second line\n" p)))
+    ;; sh from PATH: Guix's build environment has no /bin/sh.
+    (lambda (p)
+      (format p "#!~a\n" (search-path (parse-path (getenv "PATH")) "sh"))
+      (display "echo \"secret-for-$2 in $PASSAGE_DIR\"\necho second line\n" p)))
   (chmod fake #o700)
   (test-equal "first line, through a pipe"
     "secret-for-work/github in /x/pass"
