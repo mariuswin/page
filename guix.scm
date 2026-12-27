@@ -37,7 +37,15 @@
     #:phases
     #~(modify-phases %standard-phases
         (delete 'configure)
-        (add-after 'install 'wrap
+        ;; patch-shebangs cannot handle "env -S"; Guile's meta switch (a
+        ;; lone "\", the arguments on the next line) passes them instead.
+        (add-after 'install 'patch-guile-shebang
+          (lambda _
+            (substitute* (string-append #$output "/bin/page")
+              (("^#!/usr/bin/env -S guile -e main -s")
+               (string-append "#!" #$(this-package-input "guile")
+                              "/bin/guile \\\n-e main -s")))))
+        (add-after 'patch-guile-shebang 'wrap
           (lambda* (#:key inputs #:allow-other-keys)
             (let ((site "/share/guile/site/3.0")
                   (ccache "/lib/guile/3.0/site-ccache")
