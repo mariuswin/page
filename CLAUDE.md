@@ -2,7 +2,7 @@
 
 - SPEC.md is the user's spec. Don't edit it; record deviations in
   DEVIATIONS.md.
-- page is part of the user's Guile desktop: ~/Sync/Code/machine (Guix
+- page is part of the user's Guile desktop: ~/Sync/Code/schemium (Guix
   system config, SPEC.md with the whole design, my/packages.scm where page
   gets a Guix package). Hubert (~/Sync/Code/hubert) is the editor; its
   Scheme API (pickers, bind!, define-command) is the model for page's
