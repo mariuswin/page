@@ -83,7 +83,19 @@ cat >"$HOME/login.html" <<'EOF'
 <!doctype html><title>Login</title>
 <form><input id=u name=user><input id=p type=password name=pw></form>
 EOF
-"$here/bin/page" "$HOME/a.html" >>"$work/page.log" 2>&1 &
+# The machine's shared settings, with paper and ink colours: the picker
+# is styled from them (and a CSS error would show in the log).
+mkdir -p "$work/settings/my"
+cat >"$work/settings/my/settings.scm" <<'EOF'
+(define-module (my settings)
+  #:export (font-ui font-size color-paper color-ink))
+(define font-ui "DejaVu Sans")
+(define font-size 11)
+(define color-paper "#fffff8")
+(define color-ink "#151515")
+EOF
+GUILE_LOAD_PATH="$work/settings:$GUILE_LOAD_PATH" \
+  "$here/bin/page" "$HOME/a.html" >>"$work/page.log" 2>&1 &
 pids+=($!)
 for _ in $(seq 1200); do [ -s "$HOME/drive-result.scm" ] && break; sleep 0.1; done
 if [ -s "$HOME/drive-result.scm" ]; then
@@ -97,6 +109,12 @@ if [ -s "$HOME/drive-result.scm" ]; then
   [ "$(grep -c '^PASS' "$work/drive.txt")" -ge 10 ] || { echo "FAIL: not every step ran"; fail=1; }
 else
   echo "FAIL: the driven page wrote no result"; fail=1
+fi
+
+if grep -qi 'theme parser\|css.*error' "$work/page.log"; then
+  echo "FAIL: GTK rejected page's CSS"; fail=1
+else
+  echo "PASS: the paper style loads"
 fi
 
 if [ $fail -ne 0 ]; then

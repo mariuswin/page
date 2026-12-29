@@ -84,12 +84,21 @@ Where page differs from the spec, and choices the spec leaves open.
 12. **Downloads** go to `~/downloads` (created when needed) under the name
     the site suggests, without path parts; an existing file is never
     replaced.
-13. **Shared settings:** the picker and messages use `font-ui` and
-    `font-size` from `(my settings)` when it loads; otherwise GTK's
-    defaults.
+13. **Shared settings:** the picker and messages use `font-ui`,
+    `font-size`, `color-paper` and `color-ink` from `(my settings)` when
+    it loads: the picker is ink on paper with the selected line inverted,
+    a message paper on ink, no rounded corners (the machine's paper look).
+    Without the module, or with a colour that is not `#rgb`/`#rrggbb`/
+    `#rrggbbaa`, GTK's own theme colours. The CSS is built by
+    `(page style)`, tested without a window.
 14. **Scripting hooks for init.scm and tests:** `(page browser)` exports
     `all-pages`, `current-page`, `page-uri`, `open-page`, `open-window`,
     `pick`, `prompt`, `prompt-set-text!`, `page-eval` and `show-message`.
     init.scm runs in a module that sees `(page config)` and
     `(page browser)`; an error in it is shown and page starts anyway.
 15. **License: GPL-3.0-or-later** (decided 2026-12-27), as machine.
+16. **A desktop entry** (`page.desktop`, installed to
+    `share/applications`) declares page a web browser for `http`, `https`
+    and HTML files, so `xdg-open`, and programs that use it (Hubert),
+    open links in page. Which browser is the default is the machine's
+    choice (its `mimeapps.list`), not page's.

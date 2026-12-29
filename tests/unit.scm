@@ -10,7 +10,8 @@
              (page url)
              (page pass)
              (page keys)
-             (page config))
+             (page config)
+             (page style))
 
 (define tmp
   (let ((d (string-append (or (getenv "TMPDIR") "/tmp")
@@ -230,6 +231,23 @@
     (test-equal "stops at the error" #f (option 'after-error #f))))
 
 (define failures (test-runner-fail-count (test-runner-current)))
+(test-group "style"
+  (test-assert "hex colours pass" (and (css-colour? "#fffff8") (css-colour? "#151515ff")))
+  (test-assert "anything else does not" (not (or (css-colour? "red") (css-colour? "#12; }")
+                                                 (css-colour? "#12345") (css-colour? 5))))
+  (let ((paper (style-css #:font "Iosevka" #:size 11 #:paper "#fffff8" #:ink "#151515")))
+    (test-assert "paper: ink on paper" (string-contains paper "background: #fffff8; color: #151515"))
+    (test-assert "paper: the font" (string-contains paper "font-family: \"Iosevka\""))
+    (test-assert "paper: selected row is inverted"
+      (string-contains paper "row:selected { background: #151515; color: #fffff8; }")))
+  (let ((plain (style-css)))
+    (test-assert "no colours: GTK's theme" (string-contains plain "@theme_base_color"))
+    (test-assert "no colours: no row rules" (not (string-contains plain "row:selected"))))
+  (test-assert "a bad colour falls back to GTK's theme"
+    (string-contains (style-css #:paper "#fff; } * { color: red" #:ink "#000") "@theme_base_color"))
+  (test-assert "a font name cannot close the rule"
+    (string-contains (style-css #:font "x\"; } *{") "font-family: \"sans-serif\"")))
+
 (test-end "page")
 (system* "rm" "-rf" tmp)
 (exit (if (zero? failures) 0 1))

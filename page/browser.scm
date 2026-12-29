@@ -11,6 +11,7 @@
   #:use-module (page pass)
   #:use-module (page keys)
   #:use-module (page config)
+  #:use-module (page style)
   #:duplicates (merge-generics replace warn-override-core warn last)
   #:export (main
             current-page
@@ -709,19 +710,13 @@ world; call K with what was filled (a string) or #f."
         default)))
 
 (define (install-css!)
-  (let ((font (shared-setting 'font-ui "sans-serif"))
-        (size (shared-setting 'font-size 11))
-        (provider (make <gtk-css-provider>)))
+  (let ((provider (make <gtk-css-provider>)))
     (gtk-css-provider-load-from-string
      provider
-     (format #f "
-.page-prompt { background: @theme_base_color; color: @theme_text_color;
-  border-bottom: 1px solid alpha(@theme_fg_color, 0.3);
-  font-family: \"~a\"; font-size: ~apt; padding: 4px; }
-.page-prompt entry { font-size: ~apt; }
-.page-message { background: alpha(black, 0.75); color: white;
-  font-family: \"~a\"; font-size: ~apt; padding: 3px 8px; margin: 6px; border-radius: 4px; }
-" font size size font size))
+     (style-css #:font (shared-setting 'font-ui "sans-serif")
+                #:size (shared-setting 'font-size 11)
+                #:paper (shared-setting 'color-paper #f)
+                #:ink (shared-setting 'color-ink #f)))
     (gtk-style-context-add-provider-for-display
      (gdk-display-get-default) provider 600)))
 

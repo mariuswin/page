@@ -54,6 +54,8 @@
               gsettings-desktop-schemas
               # Headless Wayland compositor for the window smoke test.
               weston
+              # Checks page.desktop.
+              desktop-file-utils
             ];
             shellHook = ''
               export GUILE_LOAD_PATH="$PWD:${g-golf}/share/g-golf:${pkgs.guile-lib}/share/guile/site/3.0''${GUILE_LOAD_PATH:+:$GUILE_LOAD_PATH}"

@@ -32,6 +32,7 @@ lists every command. The default keys are in DEVIATIONS.md.
 | Downloads | `~/downloads` |
 | Cookies, cache, site storage | `~/.local/share/page/<profile>`, `~/.cache/page/<profile>` |
 | Configuration | `~/.config/page/init.scm` |
+| Desktop entry (for `xdg-open` and a default-browser setting) | `share/applications/page.desktop` |
 
 ```scheme
 ;; ~/.config/page/init.scm
@@ -55,7 +56,7 @@ Guile 3, G-Golf, GTK 4 and WebKitGTK 6.0, Linux and Wayland only. On NixOS:
 
 ```sh
 nix develop -c bin/page          # run from the checkout
-nix develop -c make check        # unit tests and the window test
+nix develop -c make check        # unit tests, page.desktop and the window test
 nix develop -c make check-unit   # unit tests only (no window)
 ```
 
