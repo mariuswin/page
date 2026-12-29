@@ -102,3 +102,7 @@ Where page differs from the spec, and choices the spec leaves open.
     and HTML files, so `xdg-open`, and programs that use it (Hubert),
     open links in page. Which browser is the default is the machine's
     choice (its `mimeapps.list`), not page's.
+17. **No GTK title bar:** windows are undecorated, so GTK draws no header
+    bar (River asks clients to draw their own decorations, and GTK would
+    otherwise draw title, minimise, maximise and close). The title shows
+    in the window manager's tabs.

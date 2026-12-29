@@ -319,8 +319,11 @@ cancels without calling K."
 (define* (new-page #:key related)
   "A new window with its view, not yet shown when RELATED (a view that
 asked for it with window.open) is given."
+  ;; Undecorated: no GTK title bar either (the window manager shows the
+  ;; title in its tabs).
   (let* ((window (make <gtk-application-window> #:application *app*
-                       #:title "page" #:default-width 1100 #:default-height 800))
+                       #:title "page" #:decorated #f
+                       #:default-width 1100 #:default-height 800))
          (view (if related
                    (make <webkit-web-view> #:related-view related
                          #:settings (settings-for-view)
