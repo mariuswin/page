@@ -2,14 +2,15 @@
 
 A small web browser in Guile: one WebKitGTK view in one window, no tabs,
 no address bar, history in a plain file (`~/history.scm`), bookmarks as
-files in `~/marks`. Part of a Guile desktop where everything is a file
-([machine](https://github.com/mariuswin/schemium)); windows are arranged by
-the window manager, not by page.
+files in `~/marks`. The browser of
+[Schemium](https://github.com/mariuswin/schemium), a Guile desktop where
+everything is a file; windows are arranged by the window manager, not by
+page.
 
-**Status: first cut.** Browsing, the picker, history, bookmarks, per-site
-settings, downloads and login filling work and are tested; see
-[SPEC.md](SPEC.md) for the design and [DEVIATIONS.md](DEVIATIONS.md) for
-where page differs and what is still open.
+**Status:** browsing, the picker, history, bookmarks, per-site settings,
+downloads and login filling work and are tested, and page is Schemium's
+default browser. How it is built and what is still open:
+[DESIGN.md](DESIGN.md).
 
 ## Use
 
@@ -22,7 +23,7 @@ page --profile work URL   # another set of cookies and storage
 `page URL` while page runs opens a new window in the running process.
 There is no browser chrome: Ctrl+L opens a picker over bookmarks and
 history; text that matches none is a URL or a web search. Ctrl+Shift+P
-lists every command. The default keys are in DEVIATIONS.md.
+lists every command. The default keys are in [DESIGN.md](DESIGN.md#keys).
 
 | What | Where |
 |---|---|
