@@ -136,8 +136,8 @@ All changeable in init.scm. Keys name physical key positions, as in Hubert.
 | Ctrl+= / Ctrl+- / Ctrl+0 | zoom |
 | Ctrl+W / Ctrl+Q | close-window / quit |
 
-In a picker: Up/Down, Tab, Ctrl+N/P move; Enter takes the selected item;
-Alt+Enter takes the typed text; Escape or Ctrl+G cancels. Outside a
+In a picker: Up/Down, Tab move; Enter takes the selected item;
+Alt+Enter takes the typed text; Escape cancels. Outside a
 picker, Escape belongs to the web page. Bindings are single chords; key
 sequences ("Alt+KeyO KeyB") are not supported yet.
 

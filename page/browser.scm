@@ -787,13 +787,13 @@ goes to the next, Shift+Enter or Shift+F3 to the previous, Escape ends."
   "Escape" 'find-end)
 
 (bind-all! prompt-map
-  "ArrowDown" 'prompt-next         "Ctrl+KeyN" 'prompt-next
-  "ArrowUp" 'prompt-previous       "Ctrl+KeyP" 'prompt-previous
+  "ArrowDown" 'prompt-next
+  "ArrowUp" 'prompt-previous
   "Tab" 'prompt-next               "Shift+Tab" 'prompt-previous
   "PageDown" 'prompt-page-down     "PageUp" 'prompt-page-up
   "Enter" 'prompt-accept           "NumpadEnter" 'prompt-accept
   "Alt+Enter" 'prompt-accept-text
-  "Escape" 'prompt-cancel          "Ctrl+KeyG" 'prompt-cancel)
+  "Escape" 'prompt-cancel)
 
 ;;; ----- style ------------------------------------------------------------------------
 
