@@ -21,8 +21,9 @@ page --profile work URL   # another set of cookies and storage
 ```
 
 `page URL` while page runs opens a new window in the running process.
-There is no browser chrome: Ctrl+L opens a picker over bookmarks and
-history; text that matches none is a URL or a web search. Ctrl+Shift+P
+There is no browser chrome: Ctrl+L asks for a URL or a web search and
+shows no history while you type; the history and bookmarks commands
+search those. Ctrl+F finds in the page. Ctrl+Shift+P
 lists every command. The default keys are in [DESIGN.md](DESIGN.md#keys).
 
 | What | Where |

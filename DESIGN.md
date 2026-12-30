@@ -30,8 +30,11 @@ qutebrowser keeps its own history and bookmarks.
 - No browser chrome: no tab bar, address bar, bookmark menu, history page
   or GTK title bar. Windows are undecorated; the title shows in Gliver's
   tabs.
-- Opening: Ctrl+L shows a picker over bookmarks and history. Text that
-  matches none is a URL or a web search.
+- Opening: Ctrl+L asks for a URL or a search. It lists nothing while you
+  type, so history never shows over your shoulder. The history and
+  bookmarks commands search those on purpose.
+- Finding: Ctrl+F finds in the page as you type; Enter and F3 go to the
+  next match, Shift+Enter and Shift+F3 to the previous one, Escape ends.
 - New windows: Ctrl+click, middle click and links that ask for a new tab
   (or `window.open`) open a new window.
 - Back and forward work within a window. The list lives in memory and ends
@@ -42,7 +45,7 @@ qutebrowser keeps its own history and bookmarks.
   pages close; you reopen them from history.
 
 ```sh
-page                      # a window with the picker
+page                      # a window asking for a URL
 page gnu.org              # a URL, a bare host, a file or a search
 page --profile work URL   # another set of cookies and storage
 ```
@@ -95,10 +98,16 @@ suggests, without path parts. An existing file is never replaced.
 
 ## The picker
 
-The picker lists bookmarks first, then history, newest first. Words match
-in any order. Enter takes the selected item; Alt+Enter takes the typed text
-as it is. Until q exists, the picker reads `~/marks` and `~/history.scm`
-itself; then it should take its items from q.
+go-to (Ctrl+L) is a prompt without items: the typed text is the address.
+The bookmarks command picks from `~/marks`, the history command from
+`~/history.scm`, newest first. Words match in any order. Enter takes the
+selected item; Alt+Enter takes the typed text as it is. Until q exists,
+page reads `~/marks` and `~/history.scm` itself; then it should take its
+items from q.
+
+A prompt can also follow the text as you type (`#:on-change`) and run
+something when cancelled (`#:on-cancel`); find uses both. While a find is
+lit, `find-map` comes before `page-map`.
 
 Typed text is a URL when it has a scheme (http, https, file, about, data).
 `https://` is added to a bare host (`gnu.org/software`), `http://` to
@@ -115,7 +124,9 @@ All changeable in init.scm. Keys name physical key positions, as in Hubert.
 
 | Key | Command |
 |---|---|
-| Ctrl+L | go-to (picker in this window) |
+| Ctrl+L | go-to (address or search, this window) |
+| Ctrl+F | find (as you type) |
+| F3 / Shift+F3 | find-next / find-previous |
 | Ctrl+N | go-to-new-window |
 | Ctrl+D | mark-page |
 | Ctrl+Shift+L | fill-login |
@@ -130,7 +141,10 @@ Alt+Enter takes the typed text; Escape or Ctrl+G cancels. Outside a
 picker, Escape belongs to the web page. Bindings are single chords; key
 sequences ("Alt+KeyO KeyB") are not supported yet.
 
-Other commands: stop-loading, clear-site-data (this page's site),
+While a find is lit (find-map): Enter / Shift+Enter next / previous,
+Escape find-end.
+
+Other commands: history, bookmarks, stop-loading, clear-site-data (this page's site),
 clear-all-site-data, open-elsewhere.
 
 ## Configuration

@@ -46,7 +46,8 @@
             '("WebView" "Settings" "NetworkSession" "WebsiteDataManager"
               "CookieManager" "PolicyDecision" "NavigationPolicyDecision"
               "ResponsePolicyDecision"
-              "NavigationAction" "URIRequest" "Download" "WebsiteData")))
+              "NavigationAction" "URIRequest" "Download" "WebsiteData"
+              "FindController")))
 
 ;;; ----- state --------------------------------------------------------------
 
@@ -64,6 +65,14 @@
   (items #:init-value '() #:accessor prompt-items)
   (shown #:init-value '() #:accessor prompt-shown)
   (on-accept #:init-value #f #:accessor prompt-on-accept)
+  ;; Called with the text as it is typed, and when the prompt is cancelled
+  ;; (the find prompt searches as you type and ends on Escape).
+  (on-change #:init-value #f #:accessor prompt-on-change)
+  (on-cancel #:init-value #f #:accessor prompt-on-cancel)
+  ;; What Ctrl+F found, while its matches are highlighted: Enter and
+  ;; Shift+Enter walk them, Escape ends.
+  (finding #:init-value #f #:accessor page-finding)
+  (find-timer #:init-value #f #:accessor find-timer)
   (message-timer #:init-value #f #:accessor message-timer)
   ;; A loaded URI whose history line waits for the page's title.
   (pending-visit #:init-value #f #:accessor pending-visit))
@@ -142,7 +151,9 @@
         (select-row (page-list-box page) row)
         (grab-focus (page-entry page))))))
 
-(define* (open-prompt! page text items on-accept #:key (initial ""))
+(define* (open-prompt! page text items on-accept #:key (initial "") on-change on-cancel)
+  (set! (prompt-on-change page) on-change)
+  (set! (prompt-on-cancel page) on-cancel)
   (set-placeholder-text (page-entry page) text)
   (set! (prompt-items page)
         (map (lambda (item)
@@ -160,6 +171,8 @@
 
 (define (close-prompt! page)
   (set! (prompt-open? page) #f)
+  (set! (prompt-on-change page) #f)
+  (set! (prompt-on-cancel page) #f)
   (set! (prompt-items page) '())
   (set! (prompt-shown page) '())
   (set-visible (page-prompt-box page) #f)
@@ -186,9 +199,11 @@ chosen value (or #f when none is chosen) and the typed text. Escape
 cancels without calling K."
   (open-prompt! page text items k))
 
-(define* (prompt page text k #:key (initial ""))
-  "Ask for one line of text and call K with it. Escape cancels."
-  (open-prompt! page text '() (lambda (value typed) (k typed)) #:initial initial))
+(define* (prompt page text k #:key (initial "") on-change on-cancel)
+  "Ask for one line of text and call K with it. Escape cancels. ON-CHANGE,
+if given, is called with the text as it is typed, ON-CANCEL on Escape."
+  (open-prompt! page text '() (lambda (value typed) (k typed))
+                #:initial initial #:on-change on-change #:on-cancel on-cancel))
 
 ;;; ----- keys ---------------------------------------------------------------
 
@@ -200,8 +215,10 @@ cancels without calling K."
                          (held? 'control-mask 4) (held? 'alt-mask 8)
                          (held? 'shift-mask 1) (held? 'super-mask #x4000000)))
          (cmd (and name
-                   (keymap-lookup (if (prompt-open? page) prompt-map page-map)
-                                  name))))
+                   (if (prompt-open? page)
+                       (keymap-lookup prompt-map name)
+                       (or (and (page-finding page) (keymap-lookup find-map name))
+                           (keymap-lookup page-map name))))))
     (and cmd
          (begin
            (parameterize ((current-page page))
@@ -358,7 +375,11 @@ asked for it with window.open) is given."
                (on-key page keycode state)))
     (add-controller window keys)
     (connect entry 'activate (lambda (e) (accept! page #f)))
-    (connect entry 'changed (lambda (e) (when (prompt-open? page) (refill-list! page))))
+    (connect entry 'changed
+             (lambda (e)
+               (when (prompt-open? page)
+                 (refill-list! page)
+                 (let ((k (prompt-on-change page))) (when k (k (get-text e)))))))
     (connect list-box 'row-activated
              (lambda (lb row) (select-row lb row) (accept! page #f)))
     (connect window 'destroy
@@ -577,35 +598,95 @@ world; call K with what was filled (a string) or #f."
 
 (define (here) (or (current-page) (error "No page window")))
 
-(define (history-and-marks)
-  ;; Picker items: bookmarks first, then history, newest first.
-  (append
-   (map (match-lambda
-          ((r . folder)
-           (cons (string-append "mark  " (or (record-ref r 'title) "") "  "
-                                (record-ref r 'url)
-                                (if (string-null? folder) "" (string-append "  " folder "/"))
-                                (let ((tags (record-ref r 'tags)))
-                                  (if (and (list? tags) (pair? tags))
-                                      (string-append "  " (string-join (map (lambda (t) (format #f "~a" t)) tags) " ")) "")))
-                 (record-ref r 'url))))
-        (sort (read-marks)
-              (lambda (a b) (string<? (or (record-ref (car a) 'title) "")
-                                      (or (record-ref (car b) 'title) "")))))
-   (map (lambda (r)
-          (cons (string-append "visit  " (or (record-ref r 'title) "") "  "
-                               (record-ref r 'url))
-                (record-ref r 'url)))
-        (read-history))))
+;; Picker items for bookmarks and for history: only when you ask for them
+;; (the bookmarks and history commands); the address field (Ctrl+L) shows
+;; neither, so nothing of where you have been appears as you type.
+(define (mark-items)
+  (map (match-lambda
+         ((r . folder)
+          (cons (string-append (or (record-ref r 'title) "") "  "
+                               (record-ref r 'url)
+                               (if (string-null? folder) "" (string-append "  " folder "/"))
+                               (let ((tags (record-ref r 'tags)))
+                                 (if (and (list? tags) (pair? tags))
+                                     (string-append "  " (string-join (map (lambda (t) (format #f "~a" t)) tags) " ")) "")))
+                (record-ref r 'url))))
+       (sort (read-marks)
+             (lambda (a b) (string<? (or (record-ref (car a) 'title) "")
+                                     (or (record-ref (car b) 'title) ""))))))
+
+(define (history-items)
+  ;; Newest first.
+  (map (lambda (r)
+         (cons (string-append (or (record-ref r 'title) "") "  " (record-ref r 'url))
+               (record-ref r 'url)))
+       (read-history)))
 
 (define (go-to-in page open)
-  (pick page "Bookmark, history, URL or search"
-        (history-and-marks)
-        (lambda (url text)
-          (let ((target (or url (input->url text #:search-url
-                                            (option 'search-url
-                                                    "https://duckduckgo.com/?q=%s")))))
-            (when target (open target))))))
+  (prompt page "URL or search"
+          (lambda (text)
+            (let ((target (input->url text #:search-url
+                                      (option 'search-url
+                                              "https://duckduckgo.com/?q=%s"))))
+              (when target (open target))))))
+
+(command (history)
+  "Pick a page from your history (newest first) and open it here."
+  (let ((page (here)))
+    (pick page "History" (history-items)
+          (lambda (url text) (when url (open-page page url))))))
+
+(command (bookmarks)
+  "Pick a bookmark (by title, address, folder or tag) and open it here."
+  (let ((page (here)))
+    (pick page "Bookmarks" (mark-items)
+          (lambda (url text) (when url (open-page page url))))))
+
+;;; ----- find in page -------------------------------------------------------
+
+;; WebKitFindOptions as the number the C function takes (a guint32, not
+;; the flags type): case-insensitive (1) and wrap-around (16).
+(define find-options 17)
+
+(define (find-controller page)
+  (get-find-controller (page-view page)))
+
+(define (find-end! page)
+  (set! (page-finding page) #f)
+  (search-finish (find-controller page)))
+
+(command (find)
+  "Find text in this page: the matches light up as you type; Enter or F3
+goes to the next, Shift+Enter or Shift+F3 to the previous, Escape ends."
+  (let* ((page (here)) (fc (find-controller page)))
+    (prompt page "Find in page"
+            (lambda (text)
+              (if (string-null? text)
+                  (find-end! page)
+                  (set! (page-finding page) text)))
+            #:initial (or (page-finding page) "")
+            ;; Searched from a short timer, not inside the entry's changed
+            ;; signal (WebKit called from there crashed GTK), which also
+            ;; waits for a pause in typing.
+            #:on-change (lambda (text)
+                          (when (find-timer page) (g-source-remove (find-timer page)))
+                          (set! (find-timer page)
+                                (g-timeout-add 120
+                                  (lambda ()
+                                    (set! (find-timer page) #f)
+                                    (if (string-null? text)
+                                        (search-finish fc)
+                                        (search fc text find-options 1000))
+                                    #f))))
+            #:on-cancel (lambda () (find-end! page)))))
+
+(command (find-next) "The next match of the last find."
+  (let ((page (here)))
+    (if (page-finding page) (search-next (find-controller page)) (run-command 'find))))
+(command (find-previous) "The previous match of the last find."
+  (let ((page (here)))
+    (if (page-finding page) (search-previous (find-controller page)) (run-command 'find))))
+(command (find-end) "Stop finding: the matches go dark." (find-end! (here)))
 
 (command (go-to)
   "Open a bookmark, a page from history, a URL or a web search here."
@@ -677,7 +758,10 @@ world; call K with what was filled (a string) or #f."
 (command (prompt-accept-text)
   "Take the typed text as it is, not the selected item."
   (accept! (here) #t))
-(command (prompt-cancel) "Close the prompt." (close-prompt! (here)))
+(command (prompt-cancel) "Close the prompt."
+  (let* ((page (here)) (k (prompt-on-cancel page)))
+    (close-prompt! page)
+    (when k (k))))
 
 (bind-all! page-map
   "Ctrl+KeyL" 'go-to
@@ -692,7 +776,15 @@ world; call K with what was filled (a string) or #f."
   "Ctrl+Minus" 'zoom-out           "Ctrl+NumpadSubtract" 'zoom-out
   "Ctrl+Digit0" 'zoom-reset
   "Ctrl+Shift+KeyL" 'fill-login
-  "Ctrl+Shift+KeyP" 'command-palette)
+  "Ctrl+Shift+KeyP" 'command-palette
+  "Ctrl+KeyF" 'find
+  "F3" 'find-next                  "Shift+F3" 'find-previous)
+
+;; While the matches of a find are lit (after Enter in the find prompt).
+(bind-all! find-map
+  "Enter" 'find-next               "NumpadEnter" 'find-next
+  "Shift+Enter" 'find-previous
+  "Escape" 'find-end)
 
 (bind-all! prompt-map
   "ArrowDown" 'prompt-next         "Ctrl+KeyN" 'prompt-next

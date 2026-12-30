@@ -29,6 +29,7 @@
             define-keymap
             page-map
             prompt-map
+            find-map
             bind!
             bind-all!
             normalize-keys
@@ -109,9 +110,11 @@
     ((_ name) (define name (make-keymap 'name)))))
 
 ;; page-map: keys in a page window. prompt-map: keys while a picker or
-;; prompt is open.
+;; prompt is open. find-map: keys while a find's matches are lit, before
+;; page-map.
 (define-keymap page-map)
 (define-keymap prompt-map)
+(define-keymap find-map)
 
 (define %modifier-order '("Ctrl" "Alt" "Shift" "Super"))
 
