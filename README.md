@@ -12,6 +12,11 @@ files in `~/marks`. The browser of
 everything is a file; windows are arranged by the window manager, not by
 page.
 
+<p align="center">
+  <img src="docs/img/page.png" alt="A page window showing the GNU Guile website, with the command list open at the top and filtered by the word find" width="860"><br>
+  <sub>The whole window is the web page. The command list (Ctrl+Shift+P) comes and goes on top of it; here in Schemium's paper colours.</sub>
+</p>
+
 **Status:** browsing, the picker, history, bookmarks, per-site settings,
 downloads and login filling work and are tested, and page is Schemium's
 default browser. How it is built and what is still open:
