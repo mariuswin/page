@@ -73,6 +73,32 @@ fi
 
 kill -0 "${pids[1]}" 2>/dev/null && echo "PASS: page still running" || { echo "FAIL: page died"; fail=1; }
 
+# The REPL socket: a form runs in the running page, a redefined function is
+# used by page's own code, and a client that says nothing is dropped.
+ask() { timeout 20 guile --no-auto-compile -c '
+  (let ((s (socket AF_UNIX SOCK_STREAM 0)))
+    (connect s AF_UNIX (cadr (command-line)))
+    (display (caddr (command-line)) s)
+    (force-output s)
+    (display ((@ (ice-9 textual-ports) get-string-all) s)))' "$XDG_RUNTIME_DIR/page/default.sock" "$1"; }
+expect() { # description, form, answer
+  local got; got=$(ask "$2" 2>&1) || true
+  if [ "$got" = "$3" ]; then echo "PASS: $1"; else echo "FAIL: $1: $got"; fail=1; fi
+}
+expect "the REPL runs in the page" \
+  '(display (length ((@ (page browser) all-pages))))' 2
+expect "a redefined function reaches page's own callers" \
+  "(let* ((config (resolve-module '(page config)))
+          (old (module-ref config 'init-file)))
+     (eval '(define (init-file) (display \"mine\") \"/nonexistent\") config)
+     ((module-ref config 'load-init))
+     (module-set! config 'init-file old))" mine
+expect "a form that fails is only reported" '(car 1)' ""
+expect "a silent client is dropped" '' ""
+expect "and page goes on" '(display "here")' here
+[ "$(stat -c %a "$XDG_RUNTIME_DIR/page")" = 700 ] && echo "PASS: the socket's folder is private" ||
+  { echo "FAIL: the socket's folder is open"; fail=1; }
+
 # Commands, driven by an init.scm (tests/drive-init.scm) in a fresh page.
 kill "${pids[1]}"; wait "${pids[1]}" 2>/dev/null || true
 cp "$here/tests/drive-init.scm" "$HOME/.config/page/init.scm"

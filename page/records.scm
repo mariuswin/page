@@ -6,6 +6,7 @@
 ;;; stored or shown.
 
 (define-module (page records)
+  #:declarative? #f                    ; a redefinition reaches every caller
   #:use-module (ice-9 binary-ports)
   #:use-module (ice-9 ftw)
   #:use-module (ice-9 rdelim)

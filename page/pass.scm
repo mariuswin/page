@@ -9,6 +9,7 @@
 ;;; in the URL never match.
 
 (define-module (page pass)
+  #:declarative? #f                    ; a redefinition reaches every caller
   #:use-module (ice-9 ftw)
   #:use-module (ice-9 format)
   #:use-module (ice-9 rdelim)

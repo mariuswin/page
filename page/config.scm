@@ -11,6 +11,7 @@
 ;;; KeyboardEvent.code standard: "Ctrl+KeyZ", "Alt+ArrowLeft", "F5".
 
 (define-module (page config)
+  #:declarative? #f                    ; a redefinition reaches every caller
   #:use-module (srfi srfi-1)
   #:use-module (srfi srfi-9)
   #:use-module (page url)

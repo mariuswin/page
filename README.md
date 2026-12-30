@@ -56,6 +56,10 @@ lists every command. The default keys are in [DESIGN.md](DESIGN.md#keys).
 (define-command (gnu) "Open gnu.org." (open-page (current-page) "https://gnu.org"))
 ```
 
+page listens on a socket in `$XDG_RUNTIME_DIR/page/`: Schemium's
+`schemium repl page` and Hubert's `*repl*` page talk to the running browser
+through it, and a function you redefine there is used at once.
+
 Records are data: page reads them with `read` and never evaluates them.
 Titles from web pages are stripped of control characters. A login is
 filled only into an HTTPS page whose host equals the record's host, after

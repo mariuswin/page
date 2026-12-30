@@ -2,6 +2,7 @@
 ;;; a picker and short messages float over the page when needed.
 
 (define-module (page browser)
+  #:declarative? #f                    ; a redefinition reaches every caller
   #:use-module (oop goops)
   #:use-module (ice-9 match)
   #:use-module ((srfi srfi-1) #:select (filter-map take every any last))
@@ -12,6 +13,7 @@
   #:use-module (page keys)
   #:use-module (page config)
   #:use-module (page style)
+  #:use-module (page repl)
   #:duplicates (merge-generics replace warn-override-core warn last)
   #:export (main
             current-page
@@ -872,7 +874,8 @@ goes to the next, Shift+Enter or Shift+F3 to the previous, Escape ends."
         (connect app 'startup
                  (lambda (a)
                    (set! *session* (make-session profile))
-                   (install-css!)))
+                   (install-css!)
+                   (start-repl-socket! profile)))
         ;; This process, or a later `page URL` handed to it by GApplication:
         ;; each argument opens a window, none opens one with the picker.
         (connect app 'command-line

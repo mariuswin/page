@@ -1,6 +1,7 @@
 ;;; (page url): what typed text means, and which host a URL is on.
 
 (define-module (page url)
+  #:declarative? #f                    ; a redefinition reaches every caller
   #:use-module (ice-9 regex)
   #:use-module (srfi srfi-1)
   #:use-module (web uri)

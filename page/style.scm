@@ -5,6 +5,7 @@
 ;;; without them, GTK's own theme colours.
 
 (define-module (page style)
+  #:declarative? #f                    ; a redefinition reaches every caller
   #:use-module (ice-9 regex)
   #:export (style-css css-colour?))
 

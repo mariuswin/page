@@ -5,6 +5,7 @@
 ;;; hardware keycode is the Linux evdev code plus 8.
 
 (define-module (page keys)
+  #:declarative? #f                    ; a redefinition reaches every caller
   #:use-module (srfi srfi-1)
   #:export (evdev->code
             key-name))

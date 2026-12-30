@@ -170,6 +170,27 @@ below it; a plain pattern matches only that host. A later rule wins.
 Changing JavaScript between sites makes WebKit start that load once more
 (the setting has to be right before WebKit picks the web process).
 
+## The REPL socket
+
+`page/repl.scm` listens on `$XDG_RUNTIME_DIR/page/PROFILE.sock`. A client
+connects and writes one form; page evaluates it in `(guile-user)`, sends
+what it prints and closes. Prompt, values, errors and `,doc` are the
+client's: Schemium's `tools/repl.scm` sends a form that makes them.
+
+- The form runs in GTK's event loop, as a key's command does, so it may
+  touch windows. It holds the browser up while it runs; the client puts a
+  limit of ten seconds around it. GLib wakes page for a connection, and a
+  client that writes nothing is dropped after a second.
+- Page's modules are not declarative, so the compiler inlines nothing
+  across them and a redefinition reaches page's own callers.
+- Whoever can open the socket can do what page can, cookies and filling
+  logins included. It is in a folder only you can enter. Web pages
+  have no way to open a Unix socket.
+- Not Guile's own server (`(system repl server)`): each client is a thread
+  there, and GTK may be used from one thread only.
+- G-Golf 0.8.7's `g-unix-fd-add` fails (its table of conditions is compiled
+  to `#f`), so the module makes the GLib source itself.
+
 ## Look
 
 The picker and messages use `font-ui`, `font-size`, `color-paper` and
@@ -228,7 +249,7 @@ store.
 
 `make check` runs the unit tests (records, URLs, login matching, keys,
 config, style), checks `page.desktop`, and runs the window test: page under
-a headless Weston with an empty HOME, driven through `tests/drive-init.scm`.
+a headless Weston with an empty HOME, driven through `tests/drive-init.scm`. It also talks to the REPL socket.
 
 ## Open
 
