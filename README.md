@@ -8,7 +8,7 @@
 A small web browser in Guile: one WebKitGTK view in one window, no tabs,
 no address bar, history in a plain file (`~/history.scm`), bookmarks as
 files in `~/marks`. The browser of
-[Schemium](https://github.com/mariuswin/schemium), a Guile desktop where
+[Schemium](https://schemium.dev), a Guile desktop where
 everything is a file; windows are arranged by the window manager, not by
 page.
 
