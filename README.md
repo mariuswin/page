@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="logo/page-dark.svg">
+  <img src="logo/page-light.svg" alt="page: a P cut out of a square" width="120">
+</picture>
+
 # page
 
 A small web browser in Guile: one WebKitGTK view in one window, no tabs,
