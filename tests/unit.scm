@@ -11,6 +11,7 @@
              (page pass)
              (page keys)
              (page config)
+             (page match)
              (page style))
 
 (define tmp
@@ -230,24 +231,68 @@
       2 (length messages))
     (test-equal "stops at the error" #f (option 'after-error #f))))
 
-(define failures (test-runner-fail-count (test-runner-current)))
 (test-group "style"
   (test-assert "hex colours pass" (and (css-colour? "#fffff8") (css-colour? "#151515ff")))
   (test-assert "anything else does not" (not (or (css-colour? "red") (css-colour? "#12; }")
                                                  (css-colour? "#12345") (css-colour? 5))))
-  (let ((paper (style-css #:font "Iosevka" #:size 11 #:paper "#fffff8" #:ink "#151515")))
-    (test-assert "paper: ink on paper" (string-contains paper "background: #fffff8; color: #151515"))
-    (test-assert "paper: the font" (string-contains paper "font-family: \"Iosevka\""))
-    (test-assert "paper: selected row is inverted"
-      (string-contains paper "row:selected { background: #151515; color: #fffff8; }")))
-  (let ((plain (style-css)))
-    (test-assert "no colours: GTK's theme" (string-contains plain "@theme_base_color"))
-    (test-assert "no colours: no row rules" (not (string-contains plain "row:selected"))))
+  (let ((css (style-css #:font "Iosevka" #:paper "#fffff8" #:ink "#151515"
+                        #:picker-font '("NewComputerModern" "Libertinus Serif")
+                        #:palette '((bg-alt . "#f6f5ec") (fg . "#151515") (border . "#e3e1d5")
+                                    (dim . "#77756c") (accent . "#2b4f7e")))))
+    (test-assert "the picker has the palette's panel colours"
+      (string-contains css ".page-prompt { background: #f6f5ec; color: #151515; border: 1px solid #e3e1d5"))
+    (test-assert "the picker's faces, in order"
+      (string-contains css "font-family: \"NewComputerModern\", \"Libertinus Serif\""))
+    (test-assert "the selected row is tinted with the accent"
+      (string-contains css ".row.selected { background: alpha(#2b4f7e, 0.19)"))
+    (test-assert "a message is paper on ink"
+      (string-contains css ".page-message { background: #151515; color: #fffff8")))
+  (test-assert "paper and ink alone will do"
+    (string-contains (style-css #:paper "#fffff8" #:ink "#151515")
+                     ".page-prompt { background: #fffff8; color: #151515"))
+  (test-assert "no colours: GTK's theme"
+    (string-contains (style-css) ".page-prompt { background: @theme_bg_color"))
   (test-assert "a bad colour falls back to GTK's theme"
-    (string-contains (style-css #:paper "#fff; } * { color: red" #:ink "#000") "@theme_base_color"))
+    (string-contains (style-css #:paper "#fff; } * { color: red" #:ink "#000"
+                                #:palette '((bg-alt . "red; }")))
+                     ".page-prompt { background: @theme_bg_color"))
   (test-assert "a font name cannot close the rule"
     (string-contains (style-css #:font "x\"; } *{") "font-family: \"sans-serif\"")))
 
+(test-group "match"
+  (let* ((items '("back  Go back in this window." "close-window  Close this window."
+                  "quit  Close every window." "zoom-in  Larger." "Zebra"))
+         (found (lambda (text mode) (query-filter (make-query text mode) items identity)))
+         (lit (lambda (text mode in)
+                (map (lambda (r) (substring in (car r) (cdr r)))
+                     (query-ranges (make-query text mode) in)))))
+    (test-equal "nothing typed: everything" items (found "  " 'orderless))
+    (test-equal "words in any order, the list's order"
+      '("close-window  Close this window." "quit  Close every window.")
+      (found "win clo" 'orderless))
+    (test-equal "a capital letter counts" '("Zebra") (found "Z" 'orderless))
+    (test-equal "a regular expression" '("zoom-in  Larger." "Zebra") (found "^z" 'orderless))
+    (test-equal "half a regular expression is text" '() (found "(zo" 'orderless))
+    (test-equal "the matched parts" '("Clo" "win") (lit "win clo" 'orderless "Close this window"))
+    (test-equal "parts that overlap are one" '("window") (lit "wind indow" 'orderless "window"))
+    (test-equal "fuzzy: the start of words first" "close-window  Close this window."
+      (car (found "cw" 'fuzzy)))
+    (test-equal "fuzzy: letters in a row before letters apart" '("abc" "axbxc")
+      (query-filter (make-query "abc" 'fuzzy) '("axbxc" "abc") identity))
+    (test-equal "fuzzy: letters out of order do not match" '() (found "kcab" 'fuzzy))
+    (test-equal "fuzzy: ^ $ ! ' and |" '(("quit  Close every window.") ("Zebra") ("Zebra") ("zoom-in  Larger."))
+      (list (found "^quit" 'fuzzy) (found "bra$" 'fuzzy)
+            (found "!^b !window !zoom" 'fuzzy) (found "'larger | 'smaller" 'fuzzy)))
+    (test-equal "fuzzy: the matched letters" '("c" "w") (lit "cw" 'fuzzy "close-window"))
+    (test-equal "fuzzy: a lone operator matches all" items (found "!" 'fuzzy))))
+
+(test-group "key labels"
+  (define-keymap km)
+  (bind-all! km "F5" 'reload "Ctrl+KeyR" 'reload "Alt+ArrowLeft" 'back "Ctrl+Digit0" 'zoom-reset)
+  (test-equal "keys as people read them" '("F5" "Alt+Left" "Ctrl+0" #f)
+    (map (lambda (c) (shortest-key c km)) '(reload back zoom-reset nothing))))
+
+(define failures (test-runner-fail-count (test-runner-current)))
 (test-end "page")
 (system* "rm" "-rf" tmp)
 (exit (if (zero? failures) 0 1))

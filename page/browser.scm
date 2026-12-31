@@ -11,6 +11,7 @@
   #:use-module (page url)
   #:use-module (page pass)
   #:use-module (page keys)
+  #:use-module (page match)
   #:use-module (page config)
   #:use-module (page style)
   #:use-module (page repl)
@@ -24,6 +25,7 @@
             open-window
             show-message
             pick
+            candidate
             prompt
             fill-into-page
             all-pages
@@ -34,8 +36,7 @@
   (g-irepository-require "Gtk" #:version "4.0")
   (for-each (lambda (name) (gi-import-by-name "Gtk" name))
             '("Application" "ApplicationWindow" "Window" "Overlay" "Box" "Entry"
-              "ListBox" "ListBoxRow" "Label" "ScrolledWindow"
-              "EventControllerKey" "CssProvider" "StyleContext"))
+              "Label" "EventControllerKey" "GestureClick" "CssProvider" "StyleContext"))
   (g-irepository-require "Gdk" #:version "4.0")
   (gi-import-by-name "Gdk" "Display")
   (g-irepository-require "Gio" #:version "2.0")
@@ -59,13 +60,24 @@
   (overlay #:init-keyword #:overlay #:getter page-overlay)
   (prompt-box #:init-keyword #:prompt-box #:getter page-prompt-box)
   (entry #:init-keyword #:entry #:getter page-entry)
-  (list-box #:init-keyword #:list-box #:getter page-list-box)
-  (scroller #:init-keyword #:scroller #:getter page-scroller)
+  (dim #:init-keyword #:dim #:getter page-dim)
+  (title #:init-keyword #:title #:getter page-prompt-title)
+  (hint #:init-keyword #:hint #:getter page-prompt-hint)
+  (list #:init-keyword #:list #:getter page-prompt-list)
+  (rows #:init-keyword #:rows #:getter page-prompt-rows)
+  (none #:init-keyword #:none #:getter page-prompt-none)
   (label #:init-keyword #:label #:getter page-label)
-  ;; The open prompt: #f, or its items, the shown subset and what Enter does.
+  ;; The open prompt: its title, its items (#f: a prompt for text alone),
+  ;; those that match, the selected one, the first one on screen, and what
+  ;; Enter does.
   (prompt-open? #:init-value #f #:accessor prompt-open?)
-  (items #:init-value '() #:accessor prompt-items)
+  (prompt-text #:init-value "" #:accessor prompt-text)
+  (items #:init-value #f #:accessor prompt-items)
   (shown #:init-value '() #:accessor prompt-shown)
+  (selected #:init-value 0 #:accessor prompt-selected)
+  (top #:init-value 0 #:accessor prompt-top)
+  (mode #:init-value 'orderless #:accessor prompt-mode)
+  (free? #:init-value #f #:accessor prompt-free?)
   (on-accept #:init-value #f #:accessor prompt-on-accept)
   ;; Called with the text as it is typed, and when the prompt is cancelled
   ;; (the find prompt searches as you type and ends on Escape).
@@ -111,63 +123,120 @@
 
 ;;; ----- the prompt (picker) -------------------------------------------------
 
-(define (words text)
-  (filter-map (lambda (w) (and (not (string-null? w)) (string-downcase w)))
-              (string-split text #\space)))
+;; The picker is Hubert's, drawn with GTK: the same box in the same place,
+;; the same matching, keys and rows. A change to one belongs in both.
 
-(define (matches? item ws)
-  ;; ITEM is (label value . haystack); every word must occur, in any order.
-  (let ((hay (cddr item)))
-    (every (lambda (w) (string-contains hay w)) ws)))
+(define %rows 15)
 
-(define %shown-max 50)
+(define* (candidate text value #:optional (detail ""))
+  "A picker entry showing TEXT; picking it gives VALUE. DETAIL is shown
+dimmed at the right."
+  (vector (one-line text) value (one-line detail)))
+
+(define (one-line s)
+  ;; Titles come from strangers: no control characters. Spaces stay.
+  (string-join (map strip-control (string-split s #\space)) " "))
+
+(define (item->candidate item)
+  (match item
+    ((? vector? c) c)
+    ((label . value) (candidate label value))))
+
+(define (candidate-text c) (vector-ref c 0))
+
+(define (page-query page)
+  (make-query (get-text (page-entry page)) (prompt-mode page)))
+
+(define (escape-markup s)
+  (string-concatenate
+   (map (lambda (c)
+          (case c ((#\&) "&amp;") ((#\<) "&lt;") ((#\>) "&gt;") (else (string c))))
+        (string->list s))))
+
+(define (lit-markup text ranges)
+  ;; TEXT with RANGES bold and in the accent colour.
+  (let* ((palette (shared-setting 'palette '()))
+         (accent (and (list? palette) (assq-ref palette 'accent)))
+         (open (if (css-colour? accent)
+                   (format #f "<span weight=\"bold\" foreground=\"~a\">" accent)
+                   "<span weight=\"bold\">")))
+    (let loop ((ranges ranges) (at 0) (acc '()))
+      (match ranges
+        (() (string-concatenate
+             (reverse (cons (escape-markup (substring text at)) acc))))
+        (((a . b) . more)
+         (loop more b
+               (cons* "</span>" (escape-markup (substring text a b)) open
+                      (escape-markup (substring text at a)) acc)))))))
 
 (define (refill-list! page)
-  (let* ((ws (words (get-text (page-entry page))))
-         (found (let loop ((items (prompt-items page)) (n 0) (acc '()))
-                  (cond ((or (null? items) (= n %shown-max)) (reverse acc))
-                        ((matches? (car items) ws)
-                         (loop (cdr items) (+ n 1) (cons (car items) acc)))
-                        (else (loop (cdr items) n acc)))))
-         (lb (page-list-box page)))
-    (remove-all lb)
-    (for-each (lambda (item)
-                (append lb (make <gtk-label> #:label (car item) #:xalign 0.0
-                                 #:ellipsize 'end)))
-              found)
-    (set! (prompt-shown page) found)
-    (set-visible (page-scroller page) (pair? found))
-    (when (pair? found)
-      (select-row lb (get-row-at-index lb 0)))))
+  "The typed text changed: what matches it now, the first one selected."
+  (when (prompt-items page)
+    (set! (prompt-shown page)
+          (query-filter (page-query page) (prompt-items page) candidate-text)))
+  (set! (prompt-selected page) 0)
+  (set! (prompt-top page) 0)
+  (draw-prompt! page))
 
-(define (selected-index page)
-  (let ((row (get-selected-row (page-list-box page))))
-    (and row (get-index row))))
+(define (draw-prompt! page)
+  (let* ((list? (and (prompt-items page) #t))
+         (shown (prompt-shown page))
+         (n (length shown))
+         (selected (prompt-selected page))
+         ;; The selected row stays on screen.
+         (top (max (min (prompt-top page) selected) (- selected (- %rows 1))))
+         (query (page-query page))
+         (box (page-prompt-box page)))
+    (set! (prompt-top page) top)
+    (set-size-request box (min 760 (quotient (* 9 (get-width (page-window page))) 10)) -1)
+    (set-text (page-prompt-title page)
+              (if list? (format #f "~a (~a)" (prompt-text page) n) (prompt-text page)))
+    (set-text (page-prompt-hint page)
+              (if (eq? (prompt-mode page) 'fuzzy) "[fzf]" "[Alt+Z: fzf]"))
+    (set-visible (page-prompt-hint page) list?)
+    (set-visible (page-prompt-list page) list?)
+    (set-visible (page-prompt-none page) (= n 0))
+    (let loop ((rows (page-prompt-rows page)) (i top)
+               (left (if (< top n) (list-tail shown top) '())))
+      (match rows
+        (() #t)
+        (((row label detail) . more)
+         (set-visible row (pair? left))
+         (when (pair? left)
+           (match (car left)
+             (#(text value extra)
+              (set-markup label (lit-markup text (query-ranges query text)))
+              (set-text detail extra)
+              (set-visible detail (not (string-null? extra)))))
+           (if (= i selected)
+               (add-css-class row "selected")
+               (remove-css-class row "selected")))
+         (loop more (+ i 1) (if (pair? left) (cdr left) '())))))))
 
 (define (move-selection! page delta)
-  (let ((n (length (prompt-shown page))))
+  ;; One step goes round at the ends, a page stops there.
+  (let ((n (length (prompt-shown page)))
+        (next (+ (prompt-selected page) delta)))
     (when (> n 0)
-      (let* ((i (or (selected-index page) 0))
-             (j (modulo (+ i delta) n))
-             (row (get-row-at-index (page-list-box page) j)))
-        (select-row (page-list-box page) row)
-        (grab-focus (page-entry page))))))
+      (set! (prompt-selected page)
+            (if (= (abs delta) 1) (modulo next n) (max 0 (min next (- n 1)))))
+      (draw-prompt! page))))
 
-(define* (open-prompt! page text items on-accept #:key (initial "") on-change on-cancel)
+(define* (open-prompt! page text items on-accept
+                       #:key (initial "") on-change on-cancel free? (dim? #t))
+  (set! (prompt-open? page) #f)         ; set-text below is not typing
   (set! (prompt-on-change page) on-change)
   (set! (prompt-on-cancel page) on-cancel)
-  (set-placeholder-text (page-entry page) text)
-  (set! (prompt-items page)
-        (map (lambda (item)
-               (match item
-                 ((label . value)
-                  (cons* (strip-control label) value
-                         (string-downcase (strip-control label))))))
-             items))
+  (set! (prompt-text page) (strip-control text))
+  (set! (prompt-items page) (and items (map item->candidate items)))
+  (set! (prompt-shown page) '())
+  (set! (prompt-mode page) 'orderless)
+  (set! (prompt-free? page) free?)
   (set! (prompt-on-accept page) on-accept)
-  (set! (prompt-open? page) #t)
   (set-text (page-entry page) initial)
+  (set! (prompt-open? page) #t)
   (refill-list! page)
+  (set-visible (page-dim page) dim?)
   (set-visible (page-prompt-box page) #t)
   (grab-focus (page-entry page)))
 
@@ -175,37 +244,45 @@
   (set! (prompt-open? page) #f)
   (set! (prompt-on-change page) #f)
   (set! (prompt-on-cancel page) #f)
-  (set! (prompt-items page) '())
+  (set! (prompt-items page) #f)
   (set! (prompt-shown page) '())
+  (set-visible (page-dim page) #f)
   (set-visible (page-prompt-box page) #f)
-  (remove-all (page-list-box page))
   (grab-focus (page-view page)))
 
 (define (accept! page use-text?)
-  ;; Enter: the selected item's value (and the text), or #f and the text.
+  ;; Enter: the selected item's value and the text; or #f and the text, in a
+  ;; prompt for text and where the text may be the answer. A list where
+  ;; nothing matches stays open.
   (let* ((text (get-text (page-entry page)))
-         (i (and (not use-text?) (selected-index page)))
-         (value (and i (< i (length (prompt-shown page)))
-                     (cadr (list-ref (prompt-shown page) i))))
-         (k (prompt-on-accept page)))
-    (close-prompt! page)
-    (when k (k value text))))
+         (shown (prompt-shown page))
+         (text-answers? (or (not (prompt-items page)) (prompt-free? page)))
+         (k (prompt-on-accept page))
+         (done (lambda (value)
+                 (close-prompt! page)
+                 (when k (k value text)))))
+    (cond ((and (pair? shown) (not use-text?))
+           (done (vector-ref (list-ref shown (prompt-selected page)) 1)))
+          (text-answers? (done #f)))))
 
 (define (prompt-set-text! page text)
   "Type TEXT into PAGE's open prompt (for init.scm scripts and tests)."
   (set-text (page-entry page) text))
 
-(define (pick page text items k)
-  "Show a picker over ITEMS, a list of (label . value), and call K with the
-chosen value (or #f when none is chosen) and the typed text. Escape
-cancels without calling K."
-  (open-prompt! page text items k))
+(define* (pick page text items k #:key free?)
+  "Show a picker over ITEMS, a list of (label . value) or (candidate label
+value detail), and call K with the chosen value and the typed text. With
+#:free? #t the text may be the answer: Enter with nothing matching, or
+Alt+Enter, calls K with #f and the text. Escape cancels without calling K."
+  (open-prompt! page text items k #:free? free?))
 
-(define* (prompt page text k #:key (initial "") on-change on-cancel)
+(define* (prompt page text k #:key (initial "") on-change on-cancel (dim? #t))
   "Ask for one line of text and call K with it. Escape cancels. ON-CHANGE,
-if given, is called with the text as it is typed, ON-CANCEL on Escape."
-  (open-prompt! page text '() (lambda (value typed) (k typed))
-                #:initial initial #:on-change on-change #:on-cancel on-cancel))
+if given, is called with the text as it is typed, ON-CANCEL on Escape.
+#:dim? #f leaves the page behind it as it is."
+  (open-prompt! page text #f (lambda (value typed) (k typed))
+                #:initial initial #:on-change on-change #:on-cancel on-cancel
+                #:dim? dim?))
 
 ;;; ----- keys ---------------------------------------------------------------
 
@@ -351,24 +428,59 @@ asked for it with window.open) is given."
                          #:settings (settings-for-view)
                          #:hexpand #t #:vexpand #t)))
          (overlay (make <gtk-overlay>))
+         (dim (make <gtk-box> #:visible #f #:hexpand #t #:vexpand #t))
          (prompt-box (make <gtk-box> #:orientation 'vertical #:visible #f
-                           #:valign 'start #:halign 'fill))
-         (entry (make <gtk-entry> #:hexpand #t))
-         (list-box (make <gtk-list-box> #:selection-mode 'single))
-         (scroller (make <gtk-scrolled-window> #:propagate-natural-height #t
-                         #:max-content-height 420 #:visible #f))
+                           #:valign 'start #:halign 'center #:overflow 'hidden))
+         (head (make <gtk-box> #:orientation 'horizontal))
+         (title (make <gtk-label> #:ellipsize 'end #:max-width-chars 60))
+         (entry (make <gtk-entry> #:hexpand #t #:width-chars 8))
+         (hint (make <gtk-label>))
+         (rows-box (make <gtk-box> #:orientation 'vertical))
+         (none (make <gtk-label> #:label "no matches" #:xalign 0.0))
+         (rows (map (lambda (i)
+                      (list (make <gtk-box> #:orientation 'horizontal)
+                            (make <gtk-label> #:xalign 0.0 #:hexpand #t #:ellipsize 'end
+                                  #:max-width-chars 1) ; the box sets the width
+                            (make <gtk-label> #:xalign 1.0)))
+                    (iota %rows)))
          (label (make <gtk-label> #:visible #f #:valign 'end #:halign 'start
                       #:xalign 0.0 #:ellipsize 'end))
          (page (make <page> #:window window #:view view #:overlay overlay
-                     #:prompt-box prompt-box #:entry entry #:list-box list-box
-                     #:scroller scroller #:label label))
+                     #:prompt-box prompt-box #:entry entry #:dim dim
+                     #:title title #:hint hint #:list rows-box #:rows rows
+                     #:none none #:label label))
          (keys (make <gtk-event-controller-key> #:propagation-phase 'capture)))
     (add-css-class prompt-box "page-prompt")
     (add-css-class label "page-message")
-    (set-child scroller list-box)
-    (append prompt-box entry)
-    (append prompt-box scroller)
+    (add-css-class dim "page-dim")
+    (add-css-class title "title")
+    (add-css-class hint "hint")
+    (add-css-class rows-box "list")
+    (add-css-class none "none")
+    (append head title)
+    (append head entry)
+    (append head hint)
+    (append prompt-box head)
+    (append prompt-box rows-box)
+    (for-each
+     (lambda (r i)
+       (match r
+         ((row text detail)
+          (let ((click (make <gtk-gesture-click>)))
+            (add-css-class row "row")
+            (add-css-class detail "detail")
+            (append row text)
+            (append row detail)
+            (append rows-box row)
+            (connect click 'released
+                     (lambda (g presses x y)
+                       (set! (prompt-selected page) (+ (prompt-top page) i))
+                       (accept! page #f)))
+            (add-controller row click)))))
+     rows (iota %rows))
+    (append rows-box none)
     (set-child overlay view)
+    (add-overlay overlay dim)
     (add-overlay overlay prompt-box)
     (add-overlay overlay label)
     (set-child window overlay)
@@ -382,8 +494,6 @@ asked for it with window.open) is given."
                (when (prompt-open? page)
                  (refill-list! page)
                  (let ((k (prompt-on-change page))) (when k (k (get-text e)))))))
-    (connect list-box 'row-activated
-             (lambda (lb row) (select-row lb row) (accept! page #f)))
     (connect window 'destroy
              (lambda (w) (set! *pages* (delete page *pages*))))
     (wire-view! page)
@@ -667,6 +777,7 @@ goes to the next, Shift+Enter or Shift+F3 to the previous, Escape ends."
                   (find-end! page)
                   (set! (page-finding page) text)))
             #:initial (or (page-finding page) "")
+            #:dim? #f                   ; the matches are on the page
             ;; Searched from a short timer, not inside the entry's changed
             ;; signal (WebKit called from there crashed GTK), which also
             ;; waits for a pause in typing.
@@ -691,7 +802,7 @@ goes to the next, Shift+Enter or Shift+F3 to the previous, Escape ends."
 (command (find-end) "Stop finding: the matches go dark." (find-end! (here)))
 
 (command (go-to)
-  "Open a bookmark, a page from history, a URL or a web search here."
+  "Open an address, or search the web, in this window."
   (let ((page (here)))
     (go-to-in page (lambda (url) (open-page page url)))))
 
@@ -740,26 +851,46 @@ goes to the next, Shift+Enter or Shift+F3 to the previous, Escape ends."
   "Open this page in the fallback browser (Chromium in a Guix container)."
   (open-elsewhere (here)))
 
+;; As in Hubert: a command is listed with the first sentence of its text and
+;; its shortest key; those that only have a key while a prompt or a find is
+;; open are left out.
+(define (first-sentence s)
+  (let* ((flat (string-map (lambda (c) (if (char=? c #\newline) #\space c)) s))
+         (end (string-contains flat ". ")))
+    (if end (substring flat 0 (+ end 1)) flat)))
+
+(define (command-items)
+  (filter-map
+   (lambda (c)
+     (let* ((name (command-name c)) (key (shortest-key name page-map)))
+       (and (or key (null? (keys-for-command name prompt-map find-map)))
+            (candidate (format #f "~a  ~a" name (first-sentence (command-doc c)))
+                       name (or key "")))))
+   (all-commands)))
+
 (command (command-palette)
-  "Run a command by name."
+  "Pick any command by name or by what it does, and run it."
   (let ((page (here)))
-    (pick page "Command"
-          (map (lambda (c)
-                 (cons (format #f "~a  ~a" (command-name c) (command-doc c))
-                       (command-name c)))
-               (all-commands))
+    (pick page "Command" (command-items)
           (lambda (name text)
             (when name
               (parameterize ((current-page page)) (run-command name)))))))
 
 (command (prompt-next) "Next item." (move-selection! (here) 1))
 (command (prompt-previous) "Previous item." (move-selection! (here) -1))
-(command (prompt-page-down) "Ten items down." (move-selection! (here) 10))
-(command (prompt-page-up) "Ten items up." (move-selection! (here) -10))
+(command (prompt-page-down) "One page of items down."
+  (move-selection! (here) %rows))
+(command (prompt-page-up) "One page of items up."
+  (move-selection! (here) (- %rows)))
 (command (prompt-accept) "Take the selected item." (accept! (here) #f))
 (command (prompt-accept-text)
   "Take the typed text as it is, not the selected item."
   (accept! (here) #t))
+(command (prompt-toggle-fuzzy)
+  "Switch between matching words in any order and fzf's matching."
+  (let ((page (here)))
+    (set! (prompt-mode page) (if (eq? (prompt-mode page) 'fuzzy) 'orderless 'fuzzy))
+    (refill-list! page)))
 (command (prompt-cancel) "Close the prompt."
   (let* ((page (here)) (k (prompt-on-cancel page)))
     (close-prompt! page)
@@ -792,9 +923,12 @@ goes to the next, Shift+Enter or Shift+F3 to the previous, Escape ends."
   "ArrowDown" 'prompt-next
   "ArrowUp" 'prompt-previous
   "Tab" 'prompt-next               "Shift+Tab" 'prompt-previous
+  "Alt+ArrowDown" 'prompt-next     "Alt+ArrowUp" 'prompt-previous
   "PageDown" 'prompt-page-down     "PageUp" 'prompt-page-up
   "Enter" 'prompt-accept           "NumpadEnter" 'prompt-accept
+  "Shift+Enter" 'prompt-accept     "Ctrl+Enter" 'prompt-accept
   "Alt+Enter" 'prompt-accept-text
+  "Alt+KeyZ" 'prompt-toggle-fuzzy
   "Escape" 'prompt-cancel)
 
 ;;; ----- style ------------------------------------------------------------------------
@@ -813,7 +947,12 @@ goes to the next, Shift+Enter or Shift+F3 to the previous, Escape ends."
      (style-css #:font (shared-setting 'font-ui "sans-serif")
                 #:size (shared-setting 'font-size 11)
                 #:paper (shared-setting 'color-paper #f)
-                #:ink (shared-setting 'color-ink #f)))
+                #:ink (shared-setting 'color-ink #f)
+                #:picker-font (shared-setting 'font-picker
+                                              (shared-setting 'font-ui "sans-serif"))
+                #:text-size (shared-setting 'text-size 16)
+                #:palette (shared-setting 'palette '())
+                #:dark? (shared-setting 'dark? #f)))
     (gtk-style-context-add-provider-for-display
      (gdk-display-get-default) provider 600)))
 

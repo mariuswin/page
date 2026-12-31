@@ -39,6 +39,10 @@
             set-option!
             option
 
+            keys-for-command
+            key-label
+            shortest-key
+
             site
             site-setting
             clear-sites!
@@ -150,6 +154,35 @@
   "The command bound to KEYS (normalized) in KM, or #f."
   (let ((b (assoc keys (keymap-bindings km))))
     (and b (cdr b))))
+
+;; Key names for people, as Hubert writes them: "Ctrl+Shift+KeyO" is
+;; "Ctrl+Shift+O", "Alt+ArrowUp" "Alt+Up", "Digit1" "1".
+(define (key-label keys)
+  (let* ((parts (string-split keys #\+))
+         (key (last parts)))
+    (string-join
+     (append (drop-right parts 1)
+             (list (or (any (lambda (prefix)
+                              (and (string-prefix? prefix key)
+                                   (string-drop key (string-length prefix))))
+                            '("Key" "Digit" "Arrow"))
+                       key)))
+     "+")))
+
+(define (keys-for-command name . keymaps)
+  "The keys bound to command NAME in KEYMAPS."
+  (append-map (lambda (km)
+                (filter-map (lambda (b) (and (eq? (cdr b) name) (car b)))
+                            (keymap-bindings km)))
+              keymaps))
+
+(define (shortest-key name . keymaps)
+  "The shortest key bound to command NAME in KEYMAPS, as a label, or #f."
+  (let ((keys (apply keys-for-command name keymaps)))
+    (and (pair? keys)
+         (key-label (fold (lambda (k best)
+                            (if (< (string-length k) (string-length best)) k best))
+                          (car keys) (cdr keys))))))
 
 ;;; ----- options ------------------------------------------------------------
 

@@ -2,7 +2,7 @@
 ;;; commands (picker, bookmark, login filling) and writes what happened to
 ;;; ~/drive-result.scm as ((name . #t-or-detail) ...), then quits.
 
-(use-modules (g-golf) (ice-9 match))
+(use-modules (g-golf) (ice-9 match) ((srfi srfi-1) #:select (find)))
 
 (define home (getenv "HOME"))
 (define port (getenv "PAGE_TEST_PORT"))
@@ -134,7 +134,16 @@
          (lambda (next)
            (in-page (lambda ()
                       (run-command 'command-palette)
-                      (prompt-set-text! (the-page) "back")
+                      (note! "the palette lists page's commands with their keys"
+                             (and (find (lambda (c) (equal? (vector-ref c 2) "Ctrl+L"))
+                                        ((@@ (page browser) prompt-shown) (the-page)))
+                                  #t))
+                      (prompt-set-text! (the-page) "no such command")
+                      (run-command 'prompt-accept)
+                      (note! "Enter with no match keeps the palette open"
+                             ((@@ (page browser) prompt-open?) (the-page)))
+                      (run-command 'prompt-toggle-fuzzy)
+                      (prompt-set-text! (the-page) "^back")
                       (run-command 'prompt-accept)))
            (next)))
    (list "back went back" (lambda () (loaded? "/login.html"))

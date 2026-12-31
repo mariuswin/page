@@ -100,8 +100,17 @@ suggests, without path parts. An existing file is never replaced.
 
 go-to (Ctrl+L) is a prompt without items: the typed text is the address.
 The bookmarks command picks from `~/marks`, the history command from
-`~/history.scm`, newest first. Words match in any order. Enter takes the
-selected item; Alt+Enter takes the typed text as it is. Until q exists,
+`~/history.scm`, newest first. The command palette lists each command with
+the first sentence of its text and its shortest key, without those that
+only work in a prompt or a find.
+
+`(page match)` matches as Hubert does: words in any order, each a substring
+or a regular expression, case counting only for a word with a capital; or,
+after Alt+Z, fzf's syntax and a ranking on fzf's scale (Hubert uses the
+nucleo library, so the order of close matches can differ). Enter takes the
+selected item; with nothing matching the list stays open. In a picker with
+`#:free? #t` the typed text may be the answer: Enter with nothing matching,
+or Alt+Enter, takes it. Until q exists,
 page reads `~/marks` and `~/history.scm` itself; then it should take its
 items from q.
 
@@ -136,8 +145,9 @@ All changeable in init.scm. Keys name physical key positions, as in Hubert.
 | Ctrl+= / Ctrl+- / Ctrl+0 | zoom |
 | Ctrl+W / Ctrl+Q | close-window / quit |
 
-In a picker: Up/Down, Tab move; Enter takes the selected item;
-Alt+Enter takes the typed text; Escape cancels. Outside a
+In a picker: Up/Down, Tab move; Page Up/Down move 15; Enter takes the
+selected item; Alt+Enter takes the typed text where it may be the answer;
+Alt+Z switches to fzf's matching; Escape cancels. Outside a
 picker, Escape belongs to the web page. Bindings are single chords; key
 sequences ("Alt+KeyO KeyB") are not supported yet.
 
@@ -193,12 +203,15 @@ client's: Schemium's `tools/repl.scm` sends a form that makes them.
 
 ## Look
 
-The picker and messages use `font-ui`, `font-size`, `color-paper` and
-`color-ink` from `(my settings)`: the picker is ink on paper with the
-selected line inverted, a message paper on ink, no rounded corners.
-Without the module, or with a colour that is not `#rgb`, `#rrggbb` or
-`#rrggbbaa`, GTK's own theme colours. `(page style)` builds the CSS and is
-tested without a window.
+The picker looks like Hubert's floating one: the same box (at most 760
+pixels wide, 56 from the top, over a dimmed page), colours, faces and rows,
+from `palette`, `dark?`, `font-picker` and `text-size` in `(my settings)`.
+It is drawn here with GTK, so a change to one picker belongs in both (in
+Hubert `app/src/picker.rs`). Find does not dim the page, its matches are on
+it. Messages use `font-ui`, `font-size`, `color-paper` and `color-ink`:
+paper on ink, no rounded corners. Without the module, or with a colour that
+is not `#rgb`, `#rrggbb` or `#rrggbbaa`, GTK's own theme colours.
+`(page style)` builds the CSS and is tested without a window.
 
 ## Cookies and cache
 

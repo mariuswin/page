@@ -5,7 +5,7 @@ GUILE ?= guile
 GUILD ?= guild
 SITE = $(PREFIX)/share/guile/site/3.0
 CCACHE = $(PREFIX)/lib/guile/3.0/site-ccache
-MODULES = page/records.scm page/url.scm page/pass.scm page/keys.scm page/config.scm page/style.scm page/repl.scm page/browser.scm
+MODULES = page/records.scm page/url.scm page/pass.scm page/keys.scm page/match.scm page/config.scm page/style.scm page/repl.scm page/browser.scm
 
 .PHONY: all check check-unit check-window check-desktop install clean
 
