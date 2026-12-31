@@ -89,6 +89,10 @@ the page's host."
                 (lambda _ #f))))
     (close-port out)
     (let ((line (and pid (read-line in))))
+      ;; The other lines too: a command that is still writing when the pipe
+      ;; closes ends with an error.
+      (when (and pid (not (eof-object? line)))
+        (let loop () (unless (eof-object? (read-line in)) (loop))))
       (close-port in)
       (and pid
            (let ((status (cdr (waitpid pid))))

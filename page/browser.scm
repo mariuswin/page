@@ -78,6 +78,7 @@
   (top #:init-value 0 #:accessor prompt-top)
   (mode #:init-value 'orderless #:accessor prompt-mode)
   (free? #:init-value #f #:accessor prompt-free?)
+  (prompt-timer #:init-value #f #:accessor prompt-timer)
   (on-accept #:init-value #f #:accessor prompt-on-accept)
   ;; Called with the text as it is typed, and when the prompt is cancelled
   ;; (the find prompt searches as you type and ends on Escape).
@@ -185,10 +186,8 @@ dimmed at the right."
          (selected (prompt-selected page))
          ;; The selected row stays on screen.
          (top (max (min (prompt-top page) selected) (- selected (- %rows 1))))
-         (query (page-query page))
-         (box (page-prompt-box page)))
+         (query (page-query page)))
     (set! (prompt-top page) top)
-    (set-size-request box (min 760 (quotient (* 9 (get-width (page-window page))) 10)) -1)
     (set-text (page-prompt-title page)
               (if list? (format #f "~a (~a)" (prompt-text page) n) (prompt-text page)))
     (set-text (page-prompt-hint page)
@@ -213,6 +212,25 @@ dimmed at the right."
                (remove-css-class row "selected")))
          (loop more (+ i 1) (if (pair? left) (cdr left) '())))))))
 
+(define (fit-prompt! page)
+  "Make the prompt 760 pixels wide, or nine tenths of a narrower window, now
+and whenever the window's width changes while it is open. (A new window has
+no width yet, and GTK has no signal for a tiled one.)"
+  (define fitted #f)
+  (define (fit)
+    (let ((width (get-width (page-window page))))
+      (unless (eqv? width fitted)
+        (set! fitted width)
+        (set-size-request (page-prompt-box page)
+                          (if (> width 0) (min 760 (quotient (* 9 width) 10)) 760)
+                          -1))))
+  (fit)
+  (when (prompt-timer page) (g-source-remove (prompt-timer page)))
+  (set! (prompt-timer page)
+        (g-timeout-add 50 (lambda ()
+                            (cond ((prompt-open? page) (fit) #t)
+                                  (else (set! (prompt-timer page) #f) #f))))))
+
 (define (move-selection! page delta)
   ;; One step goes round at the ends, a page stops there.
   (let ((n (length (prompt-shown page)))
@@ -236,6 +254,7 @@ dimmed at the right."
   (set-text (page-entry page) initial)
   (set! (prompt-open? page) #t)
   (refill-list! page)
+  (fit-prompt! page)
   (set-visible (page-dim page) dim?)
   (set-visible (page-prompt-box page) #t)
   (grab-focus (page-entry page)))
@@ -495,7 +514,9 @@ asked for it with window.open) is given."
                  (refill-list! page)
                  (let ((k (prompt-on-change page))) (when k (k (get-text e)))))))
     (connect window 'destroy
-             (lambda (w) (set! *pages* (delete page *pages*))))
+             (lambda (w)
+               (set! (prompt-open? page) #f)
+               (set! *pages* (delete page *pages*))))
     (wire-view! page)
     (set! *pages* (cons page *pages*))
     page))

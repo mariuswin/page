@@ -212,6 +212,8 @@ it. Messages use `font-ui`, `font-size`, `color-paper` and `color-ink`:
 paper on ink, no rounded corners. Without the module, or with a colour that
 is not `#rgb`, `#rrggbb` or `#rrggbbaa`, GTK's own theme colours.
 `(page style)` builds the CSS and is tested without a window.
+Its width follows the window's while it is open (`fit-prompt!`, checked every
+50 ms: a new window has no width yet, and GTK has no signal for a tiled one).
 
 ## Cookies and cache
 
