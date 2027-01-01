@@ -58,6 +58,13 @@
                 `("GUILE_LOAD_COMPILED_PATH" prefix
                   ,(map (lambda (d) (string-append d ccache)) dirs))
                 `("GI_TYPELIB_PATH" prefix (,(getenv "GI_TYPELIB_PATH")))
+                ;; The settings schemas WebKit's network process (the proxy)
+                ;; and GTK's file dialog ask for: without them GLib ends the
+                ;; process, and no website loads.
+                `("XDG_DATA_DIRS" prefix
+                  ,(map (lambda (d) (string-append d "/share"))
+                        (list #$(this-package-input "gsettings-desktop-schemas")
+                              #$(this-package-input "gtk"))))
                 ;; TLS for WebKit's network process.
                 `("GIO_EXTRA_MODULES" prefix
                   (,(string-append #$(this-package-input "glib-networking")
